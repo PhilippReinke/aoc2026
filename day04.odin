@@ -15,7 +15,7 @@ main :: proc() {
 		buffer := make([]byte, len(line))
 		copy(buffer, transmute([]byte)line)
 
-		sol1 += shortest_period_v2(buffer)
+		sol1 += shortest_period(buffer)
 		delete(buffer)
 	}
 	fmt.println("sol1:", sol1)
@@ -29,10 +29,10 @@ main :: proc() {
 			append(&buffer, line[i])
 		}
 	}
-	fmt.println("sol2:", shortest_period_v2(buffer[:]))
+	fmt.println("sol2:", shortest_period(buffer[:]))
 }
 
-shortest_period_v2 :: proc(buf: []byte) -> int {
+shortest_period :: proc(buf: []byte) -> int {
 	colors := make([]byte, len(buf))
 	defer delete(colors)
 
@@ -54,48 +54,6 @@ shortest_period_v2 :: proc(buf: []byte) -> int {
 				break
 			}
 			colors[slot] = color
-		}
-
-		if done {
-			return period
-		}
-	}
-
-	return len(buf)
-}
-
-/*
-	legacy brute force method
-*/
-
-try_colors :: proc(buf: []byte, start: int) -> int {
-	for i in start ..< len(buf) {
-		if buf[i] != '?' {
-			continue
-		}
-
-		best := len(buf)
-		for color in "roygbv" {
-			buf[i] = byte(color)
-			best = min(best, try_colors(buf, i + 1))
-		}
-		buf[i] = '?' // restore
-
-		return best
-	}
-
-	return shortest_period(buf)
-}
-
-
-shortest_period :: proc(buf: []byte) -> int {
-	for period in 1 ..< len(buf) {
-		done := true
-		for r, idx in buf {
-			if r != buf[idx % period] {
-				done = false
-				break
-			}
 		}
 
 		if done {
