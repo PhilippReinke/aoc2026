@@ -126,5 +126,143 @@ main :: proc() {
 	fmt.println("sol1:", total)
 
 	// part 2
+	trace_count := 0
+	for _, tile in grid {
+		if tile != .Obstruction {trace_count += 1}
+	}
 
+	solved := repair(&grid, trace_count, connections, offsets, opposite)
+	assert(solved, "board has no single-loop repair")
+
+	total = 0
+	for point, tile in grid {
+		total += print_times[tile] * (1 + point.r + 1000 * point.c)
+	}
+	fmt.println("sol2:", total)
+}
+
+//
+// Sorry ChatGPT helped me with the part below.
+//
+
+repair :: proc(
+	grid: ^map[Pos]Tile,
+	trace_count: int,
+	connections: [Tile]Connections,
+	offsets: [Direction]Pos,
+	opposite: [Direction]Direction,
+) -> bool {
+	for {
+		changed := false
+		choice: Pos
+		options: bit_set[Tile]
+		for point, tile in grid^ {
+			if tile != .Damaged {continue}
+
+			required, allowed: Connections
+			ends: [Direction]Pos
+			lengths: [Direction]int
+			for offset, direction in offsets {
+				next := Pos{point.r + offset.r, point.c + offset.c}
+				neighbor := grid[next] or_continue
+				if neighbor != .Damaged {
+					if opposite[direction] not_in connections[neighbor] {continue}
+					required += {direction}
+				}
+				allowed += {direction}
+				ends[direction], lengths[direction] = follow_arm(
+					grid,
+					point,
+					direction,
+					connections,
+					offsets,
+					opposite,
+				)
+				if lengths[direction] < 0 {return false}
+			}
+
+			fits: bit_set[Tile]
+			for shape in Tile.Vertical ..= Tile.J {
+				edges := connections[shape]
+				if edges & required != required || edges & allowed != edges {continue}
+
+				arms: [dynamic; 2]Direction
+				for arm in edges {append(&arms, arm)}
+				a, b := arms[0], arms[1]
+
+				// Arms meeting at this tile or another damaged tile force a loop.
+				if ends[a] == point {
+					if lengths[a] + 1 < trace_count {continue}
+				} else if ends[a] == ends[b] {
+					if lengths[a] + lengths[b] + 2 < trace_count {continue}
+				}
+				fits += {shape}
+			}
+
+			if card(fits) == 0 {return false}
+			if card(fits) == 1 {
+				for shape in fits {grid[point] = shape}
+				changed = true
+			} else {
+				choice, options = point, fits
+			}
+		}
+		if changed {continue}
+
+		if card(options) == 0 {
+			for point, tile in grid^ {
+				for direction in connections[tile] {
+					end, length := follow_arm(
+						grid,
+						point,
+						direction,
+						connections,
+						offsets,
+						opposite,
+					)
+					return end == point && length + 1 == trace_count
+				}
+			}
+			return false
+		}
+
+		// When deductions stall, try each remaining shape at one tile.
+		for shape in options {
+			branch := make(map[Pos]Tile)
+			defer delete(branch)
+			for p, t in grid^ {branch[p] = t}
+			branch[choice] = shape
+			if repair(&branch, trace_count, connections, offsets, opposite) {
+				for p, t in branch {grid[p] = t}
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// Count the known tiles between start and the next damaged tile (or start again).
+follow_arm :: proc(
+	grid: ^map[Pos]Tile,
+	start: Pos,
+	direction: Direction,
+	connections: [Tile]Connections,
+	offsets: [Direction]Pos,
+	opposite: [Direction]Direction,
+) -> (
+	Pos,
+	int,
+) {
+	point, forward := start, direction
+	for length := 0;; length += 1 {
+		step := offsets[forward]
+		point = Pos{point.r + step.r, point.c + step.c}
+		tile, exists := grid[point]
+		if !exists {return point, -1}
+		if tile == .Damaged {return point, length}
+		if opposite[forward] not_in connections[tile] {return point, -1}
+		if point == start {return point, length}
+
+		for exit in (connections[tile] - Connections{opposite[forward]}) {forward = exit}
+	}
 }
